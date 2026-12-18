@@ -1,0 +1,69 @@
+name: Upstream Watch
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check-upstream:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Compare against upstream shoman4eg/dowelcraft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git remote add upstream https://github.com/shoman4eg/dowelcraft.git
+          git fetch upstream main --tags --prune
+
+          BEHIND=$(git rev-list --count HEAD..upstream/main)
+          COMMITS=""
+          if [ "$BEHIND" -gt 0 ]; then
+            COMMITS=$(git log --oneline -n 30 HEAD..upstream/main)
+          fi
+
+          NEW_TAGS=$(comm -13 <(git tag --merged HEAD | sort) <(git tag --merged upstream/main | sort) || true)
+          OPEN_PRS=$(gh api repos/shoman4eg/dowelcraft/pulls?state=open --jq '.[] | "- #\(.number): \(.title) (\(.updated_at))"' || true)
+
+          if [ "$BEHIND" -eq 0 ] && [ -z "$NEW_TAGS" ]; then
+            echo "Fork is up to date with upstream/main."
+            exit 0
+          fi
+
+          BODY=$(cat <<EOF
+          Upstream **shoman4eg/dowelcraft** has updates not yet merged into \`${{ github.repository }}\`.
+
+          - New commits on \`upstream/main\`: **${BEHIND}**
+          - New tags: ${NEW_TAGS:-none}
+
+          ### Commits
+          \`\`\`
+          ${COMMITS:-none}
+          \`\`\`
+
+          ### Open upstream PRs
+          ${OPEN_PRS:-none}
+
+          ### Checklist before merging
+          1. Review upstream diff (verify B3D ClipPanel & native Type 3001 + FurnList drilling regressions).
+          2. Run \`cargo test -p dowel -p dowel-craft-cli\`.
+          3. Re-export reference 400x400 box and verify in BAZIS before updating server binary.
+          EOF
+          )
+
+          TITLE="Upstream shoman4eg/dowelcraft: ${BEHIND} new commit(s)"
+          EXISTING=$(gh issue list --repo "${{ github.repository }}" --state open --search "in:title Upstream shoman4eg/dowelcraft" --json number --jq '.[0].number // empty')
+          if [ -n "$EXISTING" ]; then
+            gh issue edit "$EXISTING" --repo "${{ github.repository }}" --title "$TITLE" --body "$BODY"
+          else
+            gh issue create --repo "${{ github.repository }}" --title "$TITLE" --body "$BODY"
+          fi
