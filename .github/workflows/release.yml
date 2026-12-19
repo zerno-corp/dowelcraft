@@ -1,10 +1,8 @@
-# A v* tag (e.g. v0.2.0) builds Linux, macOS (Apple Silicon and Intel) and Windows
-# and attaches the archives to the GitHub Release of that tag.
-name: Release
+# Upstream GUI desktop release workflow — kept for manual dispatch only in zerno-corp fork.
+# Server headless CLI releases on v* tags are built and published by headless-cli.yml.
+name: Release (Desktop GUI)
 
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
